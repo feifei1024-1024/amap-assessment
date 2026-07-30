@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aMAP 数据提交测试</title>
+<style>
+body { font-family: -apple-system, sans-serif; max-width: 500px; margin: 40px auto; padding: 20px; background: #f5f7fa; }
+.card { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,.08); margin-bottom: 16px; }
+h2 { margin: 0 0 12px; color: #1a6fb5; font-size: 18px; }
+.data-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; font-size: 14px; }
+.data-row:last-child { border: none; }
+.data-row span:first-child { color: #888; }
+.data-row span:last-child { font-weight: 600; color: #333; }
+#result { margin-top: 16px; padding: 16px; border-radius: 8px; font-size: 14px; display: none; }
+.success { background: #e8f5e9; border: 1px solid #4caf50; color: #2e7d32; }
+.error { background: #ffebee; border: 1px solid #f44336; color: #c62828; }
+.loading { background: #e3f2fd; border: 1px solid #2196f3; color: #1565c0; }
+.score-badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 16px; font-weight: 700; }
+.score-mid { background: #fff3e0; color: #e65100; }
+</style>
+</head>
+<body>
+<div class="card">
+<h2>📋 提交数据</h2>
+<div class="data-row"><span>年龄</span><span>56 岁</span></div>
+<div class="data-row"><span>性别</span><span>女</span></div>
+<div class="data-row"><span>总胆红素</span><span>17 μmol/L</span></div>
+<div class="data-row"><span>白蛋白</span><span>50 g/L</span></div>
+<div class="data-row"><span>血小板</span><span>160 ×10⁹/L</span></div>
+<div class="data-row"><span>aMAP 评分</span><span><span class="score-badge score-mid">50.85 分</span></span></div>
+<div class="data-row"><span>风险等级</span><span>中风险</span></div>
+<div class="data-row"><span>年肝癌发生率</span><span>0.4%-1.0%</span></div>
+</div>
+
+<div id="result" class="loading">正在提交数据到飞书多维表格...</div>
+
+<script>
+(async function() {
+  const WORKER = 'https://amap-bitable-proxy.674167082.workers.dev';
+  const payload = {
+    timestamp: new Date().toISOString(),
+    age: 56,
+    sex: '女',
+    tbil: 17,
+    alb: 50,
+    plt: 160,
+    amap_score: 50.85,
+    risk_level: '中风险',
+    annual_risk: '0.4%-1.0%'
+  };
+
+  const resultDiv = document.getElementById('result');
+  resultDiv.style.display = 'block';
+
+  try {
+    // 同时提交到多维表格和飞书群
+    const [bitableRes, webhookRes] = await Promise.allSettled([
+      fetch(WORKER + '/api/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(r => r.json()),
+
+      fetch('https://open.feishu.cn/open-apis/bot/v2/hook/bc7218f2-c59c-401b-a197-cb37cc4f3386', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          msg_type: 'interactive',
+          card: {
+            header: { title: { tag: 'plain_text', content: '🟡 aMAP 中风险 | 评分 50.85 分' }, template: 'orange' },
+            elements: [
+              { tag: 'div', text: { tag: 'lark_md', content: '**评估时间：**' + new Date().toLocaleString('zh-CN') + '\n**年肝癌发生率：**0.4%-1.0%' } },
+              { tag: 'hr' },
+              { tag: 'div', text: { tag: 'lark_md', content: '**📋 评估详情**\n年龄：56 岁 | 性别：女\n总胆红素：17 μmol/L\n白蛋白：50 g/L\n血小板：160 ×10⁹/L' } }
+            ]
+          }
+        })
+      }).then(r => r.json())
+    ]);
+
+    let html = '';
+
+    // 多维表格结果
+    if (bitableRes.status === 'fulfilled') {
+      if (bitableRes.value.success) {
+        html += '<div>✅ <strong>多维表格写入成功</strong><br>记录ID: ' + (bitableRes.value.record_id || '-') + '</div>';
+      } else {
+        html += '<div>❌ <strong>多维表格写入失败</strong><br>错误: ' + (bitableRes.value.error || JSON.stringify(bitableRes.value)) + '</div>';
+      }
+    } else {
+      html += '<div>❌ <strong>多维表格请求失败</strong><br>' + bitableRes.reason.message + '</div>';
+    }
+
+    // 飞书群结果
+    html += '<hr style="margin:8px 0;border:none;border-top:1px solid #eee">';
+    if (webhookRes.status === 'fulfilled') {
+      if (webhookRes.value.code === 0 || webhookRes.value.StatusCode === 0) {
+        html += '<div>✅ <strong>飞书群通知已发送</strong></div>';
+      } else {
+        html += '<div>❌ <strong>飞书群通知失败</strong><br>' + JSON.stringify(webhookRes.value) + '</div>';
+      }
+    } else {
+      html += '<div>❌ <strong>飞书群请求失败</strong><br>' + webhookRes.reason.message + '</div>';
+    }
+
+    const hasError = html.includes('❌');
+    resultDiv.className = hasError ? 'error' : 'success';
+    resultDiv.innerHTML = html;
+  } catch(err) {
+    resultDiv.className = 'error';
+    resultDiv.innerHTML = '❌ 请求异常: ' + err.message;
+  }
+})();
+</script>
+</body>
+</html>

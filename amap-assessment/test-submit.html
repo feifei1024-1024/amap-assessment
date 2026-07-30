@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>aMAP Test Submit</title></head>
+<body>
+<h3>Testing bitable write...</h3>
+<pre id="result">Sending...</pre>
+<script>
+fetch('https://amap-bitable-proxy.tropical-starflower.workers.dev/api/submit', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    timestamp: '2026-07-30T08:45:00.000Z',
+    age: 45,
+    sex: '男',
+    tbil: 12.3,
+    alb: 42.0,
+    plt: 210,
+    amap_score: 38.5,
+    risk_level: '低风险',
+    annual_risk: '<0.2%'
+  })
+})
+.then(r => r.json())
+.then(d => {
+  document.getElementById('result').textContent = JSON.stringify(d, null, 2);
+})
+.catch(e => {
+  document.getElementById('result').textContent = 'Error: ' + e.message;
+});
+</script>
+</body>
+</html>

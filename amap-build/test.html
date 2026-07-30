@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Worker 连接诊断</title>
+<style>
+body { font-family: -apple-system, sans-serif; padding: 20px; max-width: 600px; margin: 0 auto; }
+.result { padding: 12px; border-radius: 8px; margin: 8px 0; font-family: monospace; font-size: 14px; }
+.ok { background: #e8f5e9; color: #2e7d32; }
+.err { background: #ffebee; color: #c62828; }
+.wait { background: #fff3e0; color: #e65100; }
+button { padding: 12px 24px; font-size: 16px; border-radius: 8px; border: none; background: #1a6fb5; color: white; cursor: pointer; margin: 4px; }
+button:hover { background: #155d96; }
+h2 { margin-top: 20px; }
+</style>
+</head>
+<body>
+<h1>aMAP Worker 连接诊断</h1>
+<div id="results"></div>
+<button onclick="testHealth()">1. 健康检查 GET /health</button>
+<button onclick="testRecords()">2. 读取记录 GET /api/records</button>
+<button onclick="testSubmit()">3. 模拟提交 POST /api/submit</button>
+
+<script>
+const WORKER = 'https://amap-bitable-proxy.674167082.workers.dev';
+
+function show(id, text, cls) {
+  const el = document.getElementById(id) || (() => { const e = document.createElement('div'); e.id = id; results.appendChild(e); return e; })();
+  el.className = 'result ' + cls;
+  el.textContent = text;
+  return el;
+}
+
+function clearAll() {
+  document.getElementById('results').innerHTML = '';
+}
+
+async function testHealth() {
+  clearAll();
+  show('h', '正在请求 GET /health ...', 'wait');
+  try {
+    const r = await fetch(WORKER + '/health');
+    const d = await r.json();
+    show('h', 'HEALTH ✅ ' + JSON.stringify(d), 'ok');
+  } catch(e) {
+    show('h', 'HEALTH ❌ ' + e.message, 'err');
+  }
+}
+
+async function testRecords() {
+  clearAll();
+  show('r', '正在请求 GET /api/records ...', 'wait');
+  try {
+    const r = await fetch(WORKER + '/api/records');
+    const d = await r.json();
+    const cnt = d.data?.total || 0;
+    show('r', 'RECORDS ✅ 共 ' + cnt + ' 条记录, code=' + d.code, 'ok');
+  } catch(e) {
+    show('r', 'RECORDS ❌ ' + e.message, 'err');
+  }
+}
+
+async function testSubmit() {
+  clearAll();
+  show('s', '正在请求 POST /api/submit ...', 'wait');
+  try {
+    const payload = {
+      timestamp: new Date().toISOString(),
+      age: 50,
+      sex: '女',
+      tbil: 14.2,
+      alb: 40.5,
+      plt: 230,
+      amap_score: 45.6,
+      risk_level: '中风险',
+      annual_risk: '0.4%-1.0%'
+    };
+    console.log('Sending payload:', payload);
+    const r = await fetch(WORKER + '/api/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await r.json();
+    console.log('Response:', d);
+    if (d.success) {
+      show('s', 'SUBMIT ✅ record_id=' + d.record_id, 'ok');
+    } else {
+      show('s', 'SUBMIT ❌ ' + (d.error || JSON.stringify(d)), 'err');
+    }
+  } catch(e) {
+    console.error('Submit error:', e);
+    show('s', 'SUBMIT ❌ 网络错误: ' + e.message, 'err');
+  }
+}
+</script>
+</body>
+</html>
